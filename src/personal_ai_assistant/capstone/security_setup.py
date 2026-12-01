@@ -13,4 +13,5 @@ def build_permission_policy() -> ToolPermissionPolicy:
         "send_email": ToolPermission.APPROVAL,
         "delete_all_files": ToolPermission.DENY,
         "read_file": ToolPermission.AUTO,
+        "search_knowledge": ToolPermission.AUTO,
     })

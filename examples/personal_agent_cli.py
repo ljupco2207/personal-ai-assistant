@@ -163,6 +163,7 @@ async def main() -> None:
         agent = build_agent(
             client=client,
             workspace=workspace,
+            vector_store_path=project_root / "data" / "chroma",
         )
 
         await run_cli(agent)

@@ -16,15 +16,30 @@ from personal_ai_assistant.capstone.tool_setup import (
 from personal_ai_assistant.capstone.security_setup import (
     build_permission_policy,
 )
-
+from personal_ai_assistant.capstone.rag_setup import (
+    build_knowledge_search_tool,
+)
 
 def build_agent(
     client: AsyncAnthropic,
     workspace: Path,
     model: str = "claude-haiku-4-5",
+    vector_store_path: Path | None = None,
 ) -> Agent:
 
-    registry = build_tool_registry(workspace)
+    knowledge_search_tool = None
+
+    if vector_store_path is not None:
+
+        knowledge_search_tool = build_knowledge_search_tool(
+            workspace=workspace,
+            vector_store_path=vector_store_path,
+        )
+
+    registry = build_tool_registry(
+        workspace=workspace,
+        knowledge_search_tool=knowledge_search_tool,
+    )
 
     permission_policy = build_permission_policy()
 

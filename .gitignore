@@ -21,3 +21,6 @@ data/conversation.json
 # IDE local settings
 .vscode/*
 !.vscode/extensions.json
+
+# Local vector database
+/data/chroma/
