@@ -1,4 +1,3 @@
-
 import asyncio
 import json
 from copy import deepcopy
@@ -50,7 +49,22 @@ from personal_ai_assistant.capstone.observability import (
     current_run_id,
     log_event,
 )
+from personal_ai_assistant.memory.token_aware_context_manager import (
+    TokenAwareContextManager,
+    ContextBudgetExceededError,
+)
 
+
+from personal_ai_assistant.memory.summary_aware_context_manager import SummaryAwareContextManager
+from personal_ai_assistant.memory.memory_context import (
+    MemoryContext,
+)
+from personal_ai_assistant.memory.memory_manager import (
+    MemoryManager,
+)
+from personal_ai_assistant.capstone.agent_response_truncated_error import (
+    AgentResponseTruncatedError,
+)
 
 class AgentMaxStepsError(Exception):
     """Raised when the agent exceeds its step limit."""
@@ -107,7 +121,41 @@ Knowledge retrieval rules:
         approval_handler: ApprovalHandler | None = None,
         approval_timeout_seconds: float = 60.0,
         run_timeout_seconds: float = 120.0,
+        token_aware_context_manager: TokenAwareContextManager | None = None,
+        max_output_tokens: int = 1024,
+        summary_aware_context_manager: SummaryAwareContextManager | None = None,
+        memory_manager: MemoryManager | None = None,
+        memory_retrieval_timeout_seconds: float = 10.0,
     ) -> None:
+
+        if (
+            isinstance(max_output_tokens, bool)
+            or not isinstance(max_output_tokens, int)
+            or max_output_tokens < 1
+        ):
+            raise ValueError(
+                "max_output_tokens must be a positive integer"
+            )
+
+        if sum(manager is not None for manager in (
+            context_manager, token_aware_context_manager, summary_aware_context_manager
+        )) > 1:
+            raise ValueError("Only one context manager can be configured")
+
+        if (summary_aware_context_manager is not None and max_output_tokens >
+            summary_aware_context_manager.context_manager.budget.reserved_output_tokens):
+            raise ValueError("max_output_tokens exceeds reserved output tokens")
+
+        if (
+            token_aware_context_manager is not None
+            and max_output_tokens
+            > token_aware_context_manager.budget.reserved_output_tokens
+        ):
+            raise ValueError(
+                "max_output_tokens exceeds reserved output tokens"
+            )
+
+        
         if max_steps < 1:
             raise ValueError(
                 "max_steps must be at least 1"
@@ -118,6 +166,11 @@ Knowledge retrieval rules:
         self.model = model
         self.max_steps = max_steps
         self.context_manager = context_manager
+        self.token_aware_context_manager = (
+            token_aware_context_manager
+        )
+        self.summary_aware_context_manager = summary_aware_context_manager
+        self.max_output_tokens = max_output_tokens
 
         # Deny all tools unless a policy is provided.
         self.permission_policy = (
@@ -154,6 +207,55 @@ Knowledge retrieval rules:
                 "run_timeout_seconds must be a positive finite number"
             )
         self.run_timeout_seconds = run_timeout_seconds
+
+        if (
+            isinstance(memory_retrieval_timeout_seconds, bool)
+            or not isinstance(memory_retrieval_timeout_seconds, (int, float))
+            or not math.isfinite(memory_retrieval_timeout_seconds)
+            or memory_retrieval_timeout_seconds <= 0
+        ):
+            raise ValueError(
+                "memory_retrieval_timeout_seconds must be a positive finite number"
+            )
+
+        self.memory_manager = memory_manager
+        self.memory_retrieval_timeout_seconds = memory_retrieval_timeout_seconds
+
+    async def _retrieve_memory_context(
+    self,
+    user_message: str,
+    ) -> MemoryContext:
+
+        if self.memory_manager is None:
+            return MemoryContext(text="")
+
+        try:
+            async with asyncio.timeout(
+                self.memory_retrieval_timeout_seconds
+            ):
+                context = (
+                    await self.memory_manager.retrieve_context(
+                        query=user_message,
+                    )
+                )
+
+            log_event(
+                "memory_context_retrieved",
+                memory_count=context.memory_count,
+                memory_context_characters=context.character_count,
+            )
+
+            return context
+
+        except Exception as error:
+
+            log_event(
+                "memory_retrieval_failed",
+                error_code=type(error).__name__,
+            )
+
+            return MemoryContext(text="")
+            
 
     def _execution_key(
         self,
@@ -366,60 +468,111 @@ Knowledge retrieval rules:
         return results
 
 
+    
     async def _run_internal(
         self,
         user_message: str,
         conversation: Conversation | None = None,
     ) -> str:
         """
-        Execute one user turn.
-
-        If a conversation is supplied, reuse its history.
-        Otherwise, start a temporary conversation.
+        Execute one user turn while preserving complete
+        conversation history and respecting context budgets.
         """
+
         if conversation is None:
             conversation = Conversation()
 
-        # Preserve the complete stored history.
+        # Preserve the complete historical record.
         full_history = deepcopy(conversation.messages)
 
-        # Select only recent completed turns for the API.
-        if self.context_manager is not None:
-            messages = self.context_manager.trim(full_history)
-        else:
-            messages = deepcopy(full_history)
-
-        # Remember where the new turn begins.
-        messages_at_start = len(messages)
-
-        # The current turn must always be included.
-        messages.append({
-            "role": "user",
-            "content": user_message,
-        })
-
+        # Keep the current turn separate from history.
+        current_turn: list[dict[str, Any]] = [
+            {
+                "role": "user",
+                "content": user_message,
+            }
+        ]
 
         # Deduplication cache is scoped to this run.
         execution_cache: dict[str, dict[str, Any]] = {}
 
+        memory_context = await self._retrieve_memory_context(user_message)
+        memory_enabled = memory_context.has_memories
+
         for step in range(self.max_steps):
+
             log_event(
                 "agent_step_started",
                 step=step + 1,
             )
 
+            tools = self.registry.get_definitions()
+
+            while True:
+                try:
+                    effective_system_prompt = self.SYSTEM_PROMPT
+                    if memory_enabled:
+                        effective_system_prompt += "\n\n" + memory_context.text
+                    selection = None
+                    if self.summary_aware_context_manager is not None:
+                        result = await self.summary_aware_context_manager.select(
+                            conversation_id=conversation.id, history=full_history,
+                            current_turn=current_turn, system_prompt=effective_system_prompt,
+                            tools=tools, allow_summary_update=(step == 0),
+                        )
+                        selection = result.context
+                        request_messages = result.messages
+                        effective_system_prompt = result.system_prompt
+                        log_event("summary_context_selected", summary_used=result.summary_used,
+                                  summary_updated=result.summary_updated,
+                                  summary_version=result.summary.version if result.summary else 0,
+                                  summarized_message_count=result.summary.summarized_message_count if result.summary else 0)
+                        if result.summary_error is not None:
+                            log_event("summary_fallback", error_code=result.summary_error)
+                    elif self.token_aware_context_manager is not None:
+                        selection = self.token_aware_context_manager.select(
+                            history=full_history, current_turn=current_turn,
+                            system_prompt=effective_system_prompt, tools=tools,
+                        )
+                        request_messages = selection.messages
+                    elif self.context_manager is not None:
+                        request_messages = self.context_manager.trim(full_history) + current_turn
+                    else:
+                        request_messages = full_history + current_turn
+                    break
+                except ContextBudgetExceededError:
+                    if not memory_enabled:
+                        raise
+                    memory_enabled = False
+                    log_event(
+                        "memory_context_fallback",
+                        error_code="ContextBudgetExceededError",
+                    )
+            if selection is not None:
+                log_event("context_selected",
+                    total_history_turns=selection.total_history_turns,
+                    included_history_turns=selection.included_history_turns,
+                    excluded_history_turns=selection.excluded_history_turns,
+                    estimated_input_tokens=selection.estimated_input_tokens,
+                    remaining_input_tokens=selection.remaining_input_tokens,
+                    was_trimmed=selection.was_trimmed)
+
             response = await self.client.messages.create(
                 model=self.model,
-                max_tokens=1024,
-                system=self.SYSTEM_PROMPT,
-                tools=self.registry.get_definitions(),
+                max_tokens=self.max_output_tokens,
+                system=effective_system_prompt,
+                tools=tools,
                 tool_choice={
                     "type": "auto",
                 },
-                messages=messages,
+                messages=request_messages,
             )
 
+            if response.stop_reason == "max_tokens":
+                raise AgentResponseTruncatedError(self.max_output_tokens)
+
             if response.stop_reason == "tool_use":
+
                 tool_blocks = [
                     block
                     for block in response.content
@@ -431,14 +584,14 @@ Knowledge retrieval rules:
                     execution_cache,
                 )
 
-                # Save Claude's tool requests.
-                messages.append({
+                # Preserve the complete tool request.
+                current_turn.append({
                     "role": "assistant",
                     "content": response.content,
                 })
 
-                # Save the matching tool results.
-                messages.append({
+                # Preserve the matching tool results.
+                current_turn.append({
                     "role": "user",
                     "content": tool_results,
                 })
@@ -446,24 +599,22 @@ Knowledge retrieval rules:
                 continue
 
             if response.stop_reason == "end_turn":
+
                 final_answer = "\n".join(
                     block.text
                     for block in response.content
                     if block.type == "text"
                 )
 
-                # Save the final assistant response.
-                messages.append({
+                current_turn.append({
                     "role": "assistant",
                     "content": response.content,
                 })
 
-                # Keep the full historical record and append only
-                # messages generated during the current turn.
-                new_turn_messages = messages[messages_at_start:]
-
+                # Commit complete history only after
+                # successful completion of the current turn.
                 conversation.messages = (
-                    full_history + new_turn_messages
+                    full_history + current_turn
                 )
 
                 return final_answer
@@ -476,7 +627,6 @@ Knowledge retrieval rules:
         raise AgentMaxStepsError(
             f"Agent exceeded {self.max_steps} steps"
         )
-
 
 
     async def _request_approval(

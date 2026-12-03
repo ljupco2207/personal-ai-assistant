@@ -24,3 +24,7 @@ data/conversation.json
 
 # Local vector database
 /data/chroma/
+
+# Local SQLite databases
+/data/*.db
+/data/*.db-*
