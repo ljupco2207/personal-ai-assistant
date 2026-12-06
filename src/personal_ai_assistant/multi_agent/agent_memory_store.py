@@ -1,0 +1,13 @@
+from typing import Protocol
+from .agent_memory_record import AgentMemoryRecord
+
+MemoryKey = tuple[str, str, str, str, str]
+
+class MemoryVersionConflictError(RuntimeError): pass
+class MemoryCapacityError(RuntimeError): pass
+
+class AgentMemoryStore(Protocol):
+    async def get(self, key: MemoryKey) -> AgentMemoryRecord | None: ...
+    async def write(self, record: AgentMemoryRecord, *, expected_version: int) -> AgentMemoryRecord: ...
+    async def snapshot(self, user_id: str, workflow_id: str) -> tuple[AgentMemoryRecord, ...]: ...
+    async def clear_workflow(self, user_id: str, workflow_id: str) -> None: ...

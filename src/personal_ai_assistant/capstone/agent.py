@@ -126,6 +126,7 @@ Knowledge retrieval rules:
         summary_aware_context_manager: SummaryAwareContextManager | None = None,
         memory_manager: MemoryManager | None = None,
         memory_retrieval_timeout_seconds: float = 10.0,
+        system_prompt: str | None = None,
     ) -> None:
 
         if (
@@ -163,6 +164,14 @@ Knowledge retrieval rules:
 
         self.client = client
         self.registry = registry
+        if system_prompt is not None and (
+            not isinstance(system_prompt, str) or not system_prompt.strip()
+        ):
+            raise ValueError("system_prompt must be nonblank")
+        self.system_prompt = (
+            self.SYSTEM_PROMPT if system_prompt is None
+            else self.SYSTEM_PROMPT + "\n\nSpecialization (subject to common rules):\n" + system_prompt.strip()
+        )
         self.model = model
         self.max_steps = max_steps
         self.context_manager = context_manager
@@ -510,7 +519,7 @@ Knowledge retrieval rules:
 
             while True:
                 try:
-                    effective_system_prompt = self.SYSTEM_PROMPT
+                    effective_system_prompt = self.system_prompt
                     if memory_enabled:
                         effective_system_prompt += "\n\n" + memory_context.text
                     selection = None
