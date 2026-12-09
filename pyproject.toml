@@ -8,8 +8,12 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "aiosqlite>=0.22.1",
+    "alembic>=1.20.1",
     "anthropic>=2.12.0",
+    "asyncpg>=0.32.0",
     "chromadb>=1.5.9",
+    "fastapi>=0.165.2",
     "httpx>=0.28.1",
     "jsonschema>=4.26.0",
     "langgraph>=1.2.25",
@@ -17,12 +21,17 @@ dependencies = [
     "mcp>=1,<2",
     "numpy>=2.5.5",
     "openai>=3.57.0",
+    "prometheus-client>=0.26.0",
     "pydantic>=2.14.4",
+    "pyjwt>=2.10,<3",
     "pypdf>=7.2.0",
     "python-dotenv>=1.2.4",
     "rank-bm25>=0.2.2",
     "sentence-transformers>=6.3.0",
+    "sqlalchemy[asyncio]>=2,<3",
+    "torch==2.15.0",
     "transformers>=5.24.1",
+    "uvicorn>=0.55.0",
 ]
 
 [project.scripts]
@@ -45,3 +54,13 @@ python_functions = ["test_*"]
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 asyncio_default_test_loop_scope = "function"
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+

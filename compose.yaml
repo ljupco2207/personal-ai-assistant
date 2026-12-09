@@ -1,0 +1,42 @@
+x-app: &app
+  image: personal-ai-assistant:local
+  build: .
+  environment:
+    ASSISTANT_DATABASE_URL: postgresql+asyncpg://assistant:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/assistant
+    ASSISTANT_JWT_SECRET: ${ASSISTANT_JWT_SECRET:?Set ASSISTANT_JWT_SECRET}
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: assistant
+      POSTGRES_USER: assistant
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U assistant -d assistant']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  migrate:
+    <<: *app
+    command: [alembic, upgrade, head]
+    depends_on:
+      postgres:
+        condition: service_healthy
+  api:
+    <<: *app
+    ports:
+      - '127.0.0.1:8000:8000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, python, -c, 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/ready", timeout=5).close()']
+      interval: 10s
+      timeout: 6s
+      retries: 5
+volumes:
+  postgres_data:

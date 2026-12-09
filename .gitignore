@@ -28,3 +28,9 @@ data/conversation.json
 # Local SQLite databases
 /data/*.db
 /data/*.db-*
+
+# Local API database
+/assistant.db
+/assistant.db-journal
+/assistant.db-wal
+/assistant.db-shm

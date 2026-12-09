@@ -76,12 +76,22 @@ class AssistantService:
 
         messages = [*history, user_message]
 
+        provider_messages = messages
+        if self.system_prompt:
+            provider_messages = [Message(Role.SYSTEM, self.system_prompt), *messages]
+
         chunks: list[str] = []
 
         try:
-            async for chunk in self.provider.stream(messages):
-                chunks.append(chunk)
-                yield chunk
+            upstream = self.provider.stream(provider_messages)
+            try:
+                async for chunk in upstream:
+                    chunks.append(chunk)
+                    yield chunk
+            finally:
+                close = getattr(upstream, "aclose", None)
+                if close is not None:
+                    await close()
 
         except ProviderError:
             raise

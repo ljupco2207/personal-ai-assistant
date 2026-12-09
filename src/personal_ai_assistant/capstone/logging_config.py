@@ -15,6 +15,11 @@ class JsonFormatter(logging.Formatter):
         "duration_ms",
         "step",
         "error_code",
+        "request_id",
+        "http_method",
+        "http_route",
+        "http_status",
+        "stream_outcome",   
 
         # Context management
         "total_history_turns",
