@@ -7,7 +7,11 @@ class AgentRequest:
     context: str = ""
     request_id: str = field(default_factory=lambda: uuid4().hex)
 
+    privacy: str | None = None
+
     def __post_init__(self) -> None:
+        if self.privacy not in (None, "unknown", "private", "internal", "public"):
+            raise ValueError("Invalid privacy")
         for name in ("task", "request_id"):
             value = getattr(self, name)
             if not isinstance(value, str) or not value.strip():

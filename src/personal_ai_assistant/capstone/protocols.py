@@ -37,3 +37,8 @@ class ConversationStorage(Protocol):
 
     async def load(self) -> list[Message]:
         ...
+
+from .tool_call_models import ToolMessage, ToolGenerationResponse
+
+class ToolLLMProvider(Protocol):
+    async def generate_with_tools(self, messages: list[ToolMessage], tools: list[dict]) -> ToolGenerationResponse: ...

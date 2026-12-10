@@ -23,7 +23,9 @@ class WorkflowExecutor:
         self._context_limit = max_context_characters
         self._fail_fast = fail_fast
 
-    async def run(self, plan: WorkflowPlan, *, eligible_names: frozenset[str], strategy: ExecutionStrategy = ExecutionStrategy.PARALLEL, task_eligible_names=None, completed_results=None) -> PlanExecutionResult:
+    async def run(self, plan: WorkflowPlan, *, eligible_names: frozenset[str], strategy: ExecutionStrategy = ExecutionStrategy.PARALLEL, task_eligible_names=None, completed_results=None, privacy: str | None = None) -> PlanExecutionResult:
+        if privacy is not None and completed_results:
+            raise ValueError("Hybrid resume requires independently verified classification")
         if not isinstance(strategy, ExecutionStrategy):
             raise ValueError("Invalid strategy")
         if len(plan.tasks) > self._config.max_delegations:
@@ -44,7 +46,7 @@ class WorkflowExecutor:
                 context = json.dumps({"reference_context": t.context, "untrusted_dependency_outputs": {d: done[d].result.output for d in t.dependencies}}, ensure_ascii=False)
                 if len(context) > self._context_limit:
                     return TaskExecutionResult(t.task_id, TaskStatus.FAILED, error_code="ContextLimitExceeded")
-                request = AgentRequest(task=t.task, context=context)
+                request = AgentRequest(task=t.task, context=context, privacy=privacy)
                 count += 1
                 _, result = await self._delegator.delegate(request, eligible_names=eligible_names if task_eligible_names is None else eligible_names.intersection(task_eligible_names.get(t.task_id, ())))
                 status = TaskStatus.SUCCESS if result.is_success else (TaskStatus.TIMEOUT if result.status == AgentStatus.TIMEOUT else TaskStatus.FAILED)

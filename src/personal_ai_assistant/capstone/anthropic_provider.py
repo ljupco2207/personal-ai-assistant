@@ -1,4 +1,3 @@
-
 import anthropic
 from anthropic import AsyncAnthropic
 from collections.abc import AsyncIterator
@@ -195,3 +194,55 @@ class AnthropicProvider:
             raise ProviderError(
                 "Claude returned an invalid structured response"
             ) from error
+
+    async def generate_with_tools(self, messages, tools):
+        from .tool_call_models import ToolCall, ToolMessage, ToolGenerationResponse
+        history, systems, pending, seen = [], [], {}, set()
+        for message in messages:
+            if pending and message.role != 'tool':
+                raise ProviderError('Missing tool results')
+            if message.role == 'system':
+                systems.append(message.content)
+                continue
+            if message.role == 'tool':
+                if pending.pop(message.tool_call_id, None) != message.tool_name:
+                    raise ProviderError('Unmatched tool result')
+                block = {'type': 'tool_result', 'tool_use_id': message.tool_call_id, 'content': message.content}
+                if history and history[-1]['role'] == 'user':
+                    history[-1]['content'].append(block)
+                else:
+                    history.append({'role': 'user', 'content': [block]})
+                continue
+            blocks = [{'type': 'text', 'text': message.content}] if message.content else []
+            for call in message.tool_calls:
+                if call.id in seen:
+                    raise ProviderError('Duplicate tool call ID')
+                seen.add(call.id)
+                pending[call.id] = call.name
+                blocks.append({'type': 'tool_use', 'id': call.id, 'name': call.name, 'input': call.arguments})
+            history.append({'role': message.role, 'content': blocks})
+        if pending:
+            raise ProviderError('Missing tool results')
+        request = {'model': self.model, 'max_tokens': 1024, 'messages': history, 'tools': tools}
+        if systems:
+            request['system'] = '\n\n'.join(systems)
+        response = await self._create(request)
+        try:
+            calls, texts = [], []
+            for block in response.content:
+                if block.type == 'text':
+                    texts.append(block.text)
+                elif block.type == 'tool_use':
+                    call = ToolCall(id=block.id, name=block.name, arguments=block.input)
+                    if call.id in seen:
+                        raise ValueError('Duplicate call')
+                    seen.add(call.id)
+                    calls.append(call)
+                else:
+                    raise ValueError('Unsupported block')
+            reason = response.stop_reason
+            if reason != ('tool_use' if calls else 'end_turn'):
+                raise ValueError('Incomplete response')
+            return ToolGenerationResponse(message=ToolMessage(role='assistant', content='\n'.join(texts), tool_calls=calls), model_name=response.model, finish_reason='tool_calls' if calls else 'stop')
+        except (ValueError, TypeError, AttributeError) as error:
+            raise ProviderError('Invalid Anthropic tool response') from error

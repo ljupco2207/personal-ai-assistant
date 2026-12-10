@@ -28,8 +28,6 @@ class AssistantService:
 
         messages = [*history, user_message]
 
-        messages = [*history, user_message]
-
         provider_messages = messages
 
         if self.system_prompt:

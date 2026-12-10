@@ -75,8 +75,11 @@ class AgentMessage:
 
     @classmethod
     def for_request(cls, workflow_id: str, sender: str, recipient: str, request: AgentRequest):
+        payload = asdict(request)
+        if request.privacy is None:
+            payload.pop("privacy")
         return cls(workflow_id, request.request_id, sender, recipient,
-                   MessageType.TASK_REQUEST, asdict(request))
+                   MessageType.TASK_REQUEST, payload)
 
     @classmethod
     def for_result(cls, request_message: 'AgentMessage', result: AgentResult):

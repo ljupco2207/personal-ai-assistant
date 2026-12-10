@@ -34,3 +34,5 @@ data/conversation.json
 /assistant.db-journal
 /assistant.db-wal
 /assistant.db-shm
+
+/benchmark_results/

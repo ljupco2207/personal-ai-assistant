@@ -1,4 +1,3 @@
-
 import json
 import logging
 
@@ -19,6 +18,15 @@ class JsonFormatter(logging.Formatter):
         "http_method",
         "http_route",
         "http_status",
+        "provider",
+        "model",
+        "input_tokens",
+        "output_tokens",
+        "load_duration_ms",
+        "prefill_duration_ms",
+        "decode_duration_ms",
+        "queue_wait_ms",
+        "generation_tokens_per_second",
         "stream_outcome",   
 
         # Context management

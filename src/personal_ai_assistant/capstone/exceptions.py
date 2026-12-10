@@ -24,3 +24,11 @@ class ProviderConnectionError(ProviderError):
 
 class ProviderServerError(ProviderError):
     pass
+
+
+class ProviderQueueFullError(ProviderRateLimitError):
+    pass
+
+
+class ProviderQueueTimeoutError(ProviderConnectionError):
+    pass

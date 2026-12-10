@@ -21,6 +21,8 @@ class LLMAgentRouter:
 
     async def route(self, request: AgentRequest,
                     candidates: tuple[AgentConfig, ...]) -> RoutingDecision | None:
+        if request.privacy is not None:
+            raise RoutingError("Legacy cloud router is not privacy-aware")
         if not candidates:
             return None
         # Do not disclose specialist prompts or tool credentials to the router.
