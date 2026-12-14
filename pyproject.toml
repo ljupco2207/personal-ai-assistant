@@ -1,7 +1,7 @@
 [project]
 name = "personal-ai-assistant"
 version = "0.1.0"
-description = "Add your description here"
+description = "Production-oriented hybrid AI assistant with RAG, agent orchestration, secure tools and evaluation"
 readme = "README.md"
 authors = [
     { name = "Ljupcho Gjorgjiev", email = "ljupcho@musicmakesusfeels.com" }

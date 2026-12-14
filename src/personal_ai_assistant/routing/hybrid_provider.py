@@ -1,7 +1,7 @@
 import asyncio
 from contextlib import aclosing
 from ..capstone.exceptions import ProviderError, ProviderConnectionError
-from ..capstone.observability import log_event
+from ..capstone.observability import log_event, record_answer_model
 from ..multi_agent.recovery import FallbackPolicy
 from ..multi_agent.reliability import CircuitBreaker, CircuitOpenError
 from .routing_request import RoutingRequirements
@@ -52,7 +52,9 @@ class HybridProvider:
         raise ProviderError('No eligible successful model') from last
 
     async def generate(self, messages):
-        return await self._execute(messages, 'text', lambda p, m: p.generate(m))
+        result = await self._execute(messages, 'text', lambda p, m: p.generate(m))
+        record_answer_model(result.model_name)
+        return result
 
     async def generate_structured(self, messages, response_model):
         return await self._execute(messages, 'structured', lambda p, m: p.generate_structured(m, response_model), response_model.model_json_schema())

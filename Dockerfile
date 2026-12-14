@@ -34,13 +34,16 @@ COPY --from=builder /app/.venv /app/.venv
 COPY alembic.ini ./
 COPY migrations ./migrations
 
-COPY examples/api_demo.py \
+COPY examples/production_api_demo.py \
+     examples/api_demo.py \
      examples/api_persistence_demo.py \
      examples/api_token_demo.py \
      ./examples/
+
+RUN mkdir -p /app/state && chown assistant:assistant /app/state
 
 USER assistant
 
 EXPOSE 8000
 
-CMD ["uvicorn", "examples.api_persistence_demo:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["uvicorn", "examples.production_api_demo:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--timeout-graceful-shutdown", "160"]

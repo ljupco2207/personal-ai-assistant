@@ -7,14 +7,15 @@ from copy import deepcopy
 from ..capstone.models import Message, Role
 from ..capstone.tool_call_models import ToolMessage
 from ..capstone.exceptions import ProviderError
-from ..capstone.observability import log_event
+from ..capstone.observability import log_event, record_answer_model
 from ..routing.hybrid_provider import HybridProvider
 from ..security.security_gateway import SecurityGateway, SecurityContext
 
 class HybridExecutionEngine:
-    def __init__(self, router, policy, config, *, gateway=None, security_context=None, local_tools=(), breakers=None):
+    def __init__(self, router, policy, config, *, gateway=None, security_context=None, local_tools=(), breakers=None, operation_executor=None):
         self.router, self.policy, self.config = router, policy, config
         self.gateway, self.context = gateway, security_context
+        self.operation_executor = operation_executor
         self.tools = deepcopy(list(local_tools))
         self.breakers = {} if breakers is None else breakers
         names = [t['name'] for t in self.tools]
@@ -41,6 +42,7 @@ class HybridExecutionEngine:
                     raise ProviderError('Pinned provider no longer eligible')
                 log_event('model_routing_attempt', model=binding.profile.candidate.name)
                 result = await binding.provider.generate_with_tools(deepcopy(history), deepcopy(self.tools))
+                record_answer_model(result.model_name)
                 message = result.message
                 if message.role != 'assistant' or result.finish_reason != ('tool_calls' if message.tool_calls else 'stop'):
                     raise ProviderError('Invalid tool response')
@@ -53,7 +55,10 @@ class HybridExecutionEngine:
                     raise ProviderError('Invalid or repeated tool call')
                 seen.update(ids)
                 history.append(message.model_copy(deep=True))
-                for call in message.tool_calls:
-                    value = await self.gateway.execute(self.context, call.name, deepcopy(call.arguments))
+                for index, call in enumerate(message.tool_calls):
+                    if self.operation_executor is None:
+                        value = await self.gateway.execute(self.context, call.name, deepcopy(call.arguments))
+                    else:
+                        value = await self.operation_executor(self.context, f"step:{step}:call:{index}", call.name, deepcopy(call.arguments))
                     history.append(ToolMessage(role='tool', content=json.dumps(value, allow_nan=False), tool_call_id=call.id, tool_name=call.name))
             raise ProviderError('Step budget exhausted')

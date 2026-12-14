@@ -58,7 +58,7 @@ class _ClosingStreamingResponse(StreamingResponse):
 
 
 def create_app(service_factory: Callable[[], AssistantService] | None = None,
-               *, verifier: JWTVerifier | None = None, session_manager=None) -> FastAPI:
+               *, verifier: JWTVerifier | None = None, session_manager=None, application_api=None) -> FastAPI:
     if session_manager is not None and service_factory is not None:
         raise ValueError("Choose one session manager")
     manager = session_manager if session_manager is not None else (SessionManager(service_factory) if service_factory else None)
@@ -175,6 +175,10 @@ def create_app(service_factory: Callable[[], AssistantService] | None = None,
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
+
+    if application_api is not None:
+        from .application_api import install_application_routes
+        install_application_routes(app, application_api, identity, lookup, release)
 
     return app
 

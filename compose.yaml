@@ -26,6 +26,14 @@ services:
         condition: service_healthy
   api:
     <<: *app
+    environment:
+      ASSISTANT_DATABASE_URL: postgresql+asyncpg://assistant:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/assistant
+      ASSISTANT_JWT_SECRET: ${ASSISTANT_JWT_SECRET:?Set ASSISTANT_JWT_SECRET}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      ASSISTANT_WORKFLOW_DB: /app/state/workflows.db
+    volumes:
+      - workflow_data:/app/state
+    stop_grace_period: 170s
     ports:
       - '127.0.0.1:8000:8000'
     depends_on:
@@ -40,3 +48,4 @@ services:
       retries: 5
 volumes:
   postgres_data:
+  workflow_data:

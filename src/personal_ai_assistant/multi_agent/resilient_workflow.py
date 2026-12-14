@@ -18,7 +18,7 @@ class ResilientWorkflowExecutor:
         self.retry=retry or RetryExecutor()
     async def run(self, plan: WorkflowPlan, *, scope, workflow_id, execute, authorized,
                   optional=frozenset(), approval_required=frozenset(), approved=None,
-                  repeatable=frozenset(), timeout_seconds=60):
+                  repeatable=frozenset(), timeout_seconds=60, reuse_completed=True):
         ids={t.task_id for t in plan.tasks}
         if not scope or not workflow_id or not (optional | approval_required | repeatable) <= ids:
             raise ValueError('Invalid workflow policy')
@@ -43,7 +43,11 @@ class ResilientWorkflowExecutor:
                         row=self.store.claim(scope,workflow_id,key)
                         if row:
                             states[key]='unknown' if row[0]=='running' else row[0]
-                            if row[0]=='success': outputs[key]=json.loads(row[1])
+                            if row[0]=='success':
+                                if not reuse_completed:
+                                    states[key]='blocked'
+                                else:
+                                    outputs[key]=json.loads(row[1])
                             continue
                         try:
                             result=await self.retry.execute(lambda: execute(task,context),safe_to_retry=key in repeatable,timeout_seconds=timeout_seconds)

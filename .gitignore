@@ -36,3 +36,13 @@ data/conversation.json
 /assistant.db-shm
 
 /benchmark_results/
+
+# Local deployment state
+/*.db
+/*.db-*
+
+# macOS archive metadata
+._*
+
+# Generated evaluation reports
+/evaluation_report.json

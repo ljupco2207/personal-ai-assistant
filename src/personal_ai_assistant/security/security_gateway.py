@@ -33,7 +33,7 @@ class SecurityGateway:
         self._backend, self._policy = backend, policy
         self._rules, self._audit = rules.copy(), audit
 
-    async def execute(self, context: SecurityContext, name: str, arguments: dict):
+    def authorize(self, context: SecurityContext, name: str, arguments: dict):
         reason = 'validation_failed'
         try:
             if not isinstance(context, SecurityContext) or not context.principal or not context.agent:
@@ -56,4 +56,7 @@ class SecurityGateway:
             self._audit(AuditEvent(False, reason))
             raise SecurityDenied(reason) from None
         self._audit(AuditEvent(True, 'authorized'))
-        return await self._backend.execute(name, json.loads(snapshot))
+        return json.loads(snapshot)
+
+    async def execute(self, context: SecurityContext, name: str, arguments: dict):
+        return await self._backend.execute(name, self.authorize(context, name, arguments))
