@@ -1,0 +1,12 @@
+{
+  "dependencies": [
+    "."
+  ],
+  "graphs": {
+    "sequential": "./src/personal_ai_assistant/orchestration/langgraph/studio_graphs.py:sequential_graph",
+    "conditional": "./src/personal_ai_assistant/orchestration/langgraph/studio_graphs.py:conditional_graph",
+    "parallel": "./src/personal_ai_assistant/orchestration/langgraph/studio_graphs.py:parallel_graph"
+  },
+  "env": ".env",
+  "python_version": "3.12"
+}

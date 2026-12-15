@@ -46,3 +46,6 @@ data/conversation.json
 
 # Generated evaluation reports
 /evaluation_report.json
+
+# LangGraph Studio local runtime data
+.langgraph_api/

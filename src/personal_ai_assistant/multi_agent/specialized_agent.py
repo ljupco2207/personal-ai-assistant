@@ -12,6 +12,8 @@ from .agent_status import AgentStatus
 class ExecutionEngine(Protocol):
     async def run(self, user_message: str, conversation: Conversation | None = None) -> str: ...
 
+from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
+
 class SpecializedAgent:
     """Adapt an explicitly configured engine; its permissions remain authoritative."""
     def __init__(self, agent: ExecutionEngine, config: AgentConfig) -> None:
@@ -22,6 +24,7 @@ class SpecializedAgent:
     def config(self) -> AgentConfig:
         return self._config
 
+    @trace_operation("specialized_agent.run", run_type="chain")
     async def run(self, request: AgentRequest) -> AgentResult:
         started = perf_counter()
         status = AgentStatus.SUCCESS

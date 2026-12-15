@@ -9,12 +9,15 @@ from .workflow_context import WorkflowContext
 from .workflow_result import WorkflowResult
 from .workflow_status import WorkflowStatus as S
 
+from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
+
 class Supervisor:
     """Run a trusted, predetermined sequence; no autonomous retries or planning."""
     def __init__(self, delegator: AgentDelegator, config: WorkflowConfig | None = None) -> None:
         self._delegator = delegator
         self._config = config or WorkflowConfig()
 
+    @trace_operation("supervisor.run", run_type="chain")
     async def run(self, requests: tuple[AgentRequest, ...], *, eligible_names: frozenset[str]) -> WorkflowResult:
         if not requests or any(not isinstance(r, AgentRequest) for r in requests):
             raise ValueError('Expected nonempty requests')
@@ -55,6 +58,7 @@ class Supervisor:
             ctx.transition(S.TIMEOUT if deadline.expired() else S.FAILED)
         return WorkflowResult(ctx.workflow_id, ctx.status, tuple(ctx.results), tuple(ctx.events), tuple(ctx.messages), ctx.delegation_count, (perf_counter()-started)*1000, error_code)
 
+    @trace_operation("supervisor.run_plan", run_type="chain", status_resolver=lambda result: result.status.value)
     async def run_plan(self, plan, *, eligible_names, strategy=None, max_concurrency=5, max_context_characters=16000, fail_fast=False):
         from .workflow_executor import WorkflowExecutor
         from .execution_strategy import ExecutionStrategy

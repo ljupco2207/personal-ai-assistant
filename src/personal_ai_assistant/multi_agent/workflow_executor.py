@@ -1,3 +1,4 @@
+from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
 import asyncio
 import json
 from time import perf_counter
@@ -23,6 +24,7 @@ class WorkflowExecutor:
         self._context_limit = max_context_characters
         self._fail_fast = fail_fast
 
+    @trace_operation("workflow.run", status_resolver=lambda result: result.status.value)
     async def run(self, plan: WorkflowPlan, *, eligible_names: frozenset[str], strategy: ExecutionStrategy = ExecutionStrategy.PARALLEL, task_eligible_names=None, completed_results=None, privacy: str | None = None) -> PlanExecutionResult:
         if privacy is not None and completed_results:
             raise ValueError("Hybrid resume requires independently verified classification")
@@ -40,6 +42,7 @@ class WorkflowExecutor:
         running: dict[asyncio.Task, str] = {}
         count = 0
         limit = 1 if strategy == ExecutionStrategy.SEQUENTIAL else self._concurrency
+        @trace_operation("workflow.task.execute", status_resolver=lambda result: result.status.value)
         async def execute(t):
             nonlocal count
             try:

@@ -1,3 +1,4 @@
+from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
 import asyncio
 from collections.abc import Callable
 from time import perf_counter
@@ -14,6 +15,7 @@ class AgentDelegator:
         self._registry = registry
         self._router = router
 
+    @trace_operation("agent.delegate", status_resolver=lambda result: result[1].status.value)
     async def delegate(self, request: AgentRequest, *,
                        eligible_names: frozenset[str],
                        on_routed: Callable[[RoutingDecision], None] | None = None) -> tuple[RoutingDecision, AgentResult]:

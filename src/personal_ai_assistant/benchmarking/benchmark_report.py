@@ -1,5 +1,5 @@
 from dataclasses import asdict, dataclass
-from statistics import median
+from statistics import median, mean
 from .benchmark_metrics import RequestMetrics, percentile, rate
 
 
@@ -18,7 +18,11 @@ class BenchmarkReport:
                     requests=len(self.results), succeeded=len(good), failed=len(self.results)-len(good),
                     success_rate=len(good)/len(self.results) if self.results else None,
                     wall_seconds=self.wall_seconds, p50_seconds=median(latencies) if latencies else None,
-                    p95_seconds=percentile(latencies,95), median_first_content_seconds=median(first) if first else None,
+                    p95_seconds=percentile(latencies,95),
+                    mean_seconds=mean(latencies) if latencies else None,
+                    p99_seconds=percentile(latencies,99),
+                    requests_per_second=rate(len(self.results), self.wall_seconds),
+                    successful_requests_per_second=rate(len(good), self.wall_seconds), median_first_content_seconds=median(first) if first else None,
                     aggregate_tokens_per_second=rate(sum(r.output_tokens for r in good), self.wall_seconds))
 
     def to_dict(self):

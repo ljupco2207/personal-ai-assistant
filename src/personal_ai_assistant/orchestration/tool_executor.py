@@ -8,6 +8,8 @@ from personal_ai_assistant.capstone.tool_permissions import ToolPermissionPolicy
 class Backend(Protocol):
     async def execute(self, name: str, arguments: dict[str, Any]) -> Any: ...
 
+from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
+
 class SharedToolExecutor:
     def __init__(self, policy: ToolPermissionPolicy, timeout_seconds: float = 30):
         if isinstance(timeout_seconds, bool) or not math.isfinite(timeout_seconds) or timeout_seconds <= 0:
@@ -21,6 +23,7 @@ class SharedToolExecutor:
             raise ValueError('Invalid or duplicate tool name')
         self._backends[name] = backend
 
+    @trace_operation("shared_tool.execute", run_type="tool")
     async def execute(self, name: str, arguments: dict[str, Any]) -> Any:
         if not self._policy.is_allowed(name):
             raise PermissionError(name)
