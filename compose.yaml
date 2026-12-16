@@ -31,6 +31,7 @@ services:
       ASSISTANT_JWT_SECRET: ${ASSISTANT_JWT_SECRET:?Set ASSISTANT_JWT_SECRET}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       ASSISTANT_WORKFLOW_DB: /app/state/workflows.db
+      OTEL_ASSISTANT_ENABLED: "true"
     volumes:
       - workflow_data:/app/state
     stop_grace_period: 170s
@@ -46,6 +47,28 @@ services:
       interval: 10s
       timeout: 6s
       retries: 5
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    ports:
+      - '127.0.0.1:9090:9090'
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+  grafana:
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    ports:
+      - '127.0.0.1:3000:3000'
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
 volumes:
   postgres_data:
   workflow_data:
+  prometheus_data:
+  grafana_data:

@@ -12,7 +12,7 @@ from .agent_status import AgentStatus
 class ExecutionEngine(Protocol):
     async def run(self, user_message: str, conversation: Conversation | None = None) -> str: ...
 
-from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
+from personal_ai_assistant.observability.tracing import trace_operation
 
 class SpecializedAgent:
     """Adapt an explicitly configured engine; its permissions remain authoritative."""

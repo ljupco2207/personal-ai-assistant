@@ -1,4 +1,4 @@
-from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
+from personal_ai_assistant.observability.tracing import trace_operation
 import asyncio
 import json
 from time import perf_counter

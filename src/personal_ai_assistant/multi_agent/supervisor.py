@@ -9,7 +9,7 @@ from .workflow_context import WorkflowContext
 from .workflow_result import WorkflowResult
 from .workflow_status import WorkflowStatus as S
 
-from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
+from personal_ai_assistant.observability.tracing import trace_operation
 
 class Supervisor:
     """Run a trusted, predetermined sequence; no autonomous retries or planning."""

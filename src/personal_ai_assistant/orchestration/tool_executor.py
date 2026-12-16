@@ -8,7 +8,7 @@ from personal_ai_assistant.capstone.tool_permissions import ToolPermissionPolicy
 class Backend(Protocol):
     async def execute(self, name: str, arguments: dict[str, Any]) -> Any: ...
 
-from personal_ai_assistant.integrations.langsmith.tracing import trace_operation
+from personal_ai_assistant.observability.tracing import trace_operation
 
 class SharedToolExecutor:
     def __init__(self, policy: ToolPermissionPolicy, timeout_seconds: float = 30):

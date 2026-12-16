@@ -1,6 +1,7 @@
 from collections.abc import Callable, AsyncIterator
 import json
 import inspect
+import os
 from contextlib import asynccontextmanager
 
 import anyio
@@ -65,18 +66,30 @@ def create_app(service_factory: Callable[[], AssistantService] | None = None,
 
     @asynccontextmanager
     async def lifespan(app):
+        runtime = None
+        if os.getenv("OTEL_ASSISTANT_ENABLED", "false").lower() == "true":
+            from personal_ai_assistant.observability.prometheus import prometheus_telemetry
+            runtime = prometheus_telemetry(metrics.registry)
+        app.state.operation_telemetry = runtime
         try:
             yield
         finally:
-            database = getattr(manager, "database", None)
-            if database is not None:
-                await database.close()
+            app.state.operation_telemetry = None
+            try:
+                if runtime is not None:
+                    runtime.shutdown()
+            finally:
+                database = getattr(manager, "database", None)
+                if database is not None:
+                    await database.close()
 
     app = FastAPI(title="Personal AI Assistant", version="0.2.0", lifespan=lifespan)
 
     metrics = APIMetrics()
     app.add_middleware(MonitoringMiddleware, metrics=metrics)
     app.state.metrics = metrics
+    from personal_ai_assistant.observability.prometheus import TelemetryMiddleware
+    app.add_middleware(TelemetryMiddleware, state=app.state)
 
     @app.get("/metrics", include_in_schema=False)
     async def metrics_endpoint():
