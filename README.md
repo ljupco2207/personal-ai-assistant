@@ -86,6 +86,8 @@ uv run python examples/application_evaluation_demo.py
 
 The knowledge demo uses a fixed retrieval fixture. The durable agent demo uses a simulated tool backend. Cloud inference is opt-in and may incur charges; the hybrid provider demo accepts `--cloud` for its public demo prompt and requires Anthropic credentials. See the individual examples for additional requirements.
 
+For the versioned sample corpus, Docling ingestion, advanced retrieval and benchmark commands, see [Advanced RAG demonstrations](docs/advanced_rag.md).
+
 ## Repository layout
 
 ```text

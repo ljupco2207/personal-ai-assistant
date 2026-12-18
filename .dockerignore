@@ -10,3 +10,7 @@
 *.db-*
 *.sqlite*
 evaluation_report.json
+
+# Local demonstration inputs and results are not part of the API image
+data/samples/
+benchmark_results/

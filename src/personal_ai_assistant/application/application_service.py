@@ -43,18 +43,31 @@ class ApplicationService:
                 sources = ()
                 models = ()
                 if request.mode == ExecutionMode.KNOWLEDGE:
-                    documents = await self.contexts.documents(session, request.message)
+                    if session.corrective_rag:
+                        # The query, conversation, search gaps and retrieved documents are
+                        # private. Apply the restriction before any structured model call.
+                        requirements = restrict(requirements, PrivacyLevel.PRIVATE)
+                        documents = await self.contexts.documents(
+                            session, request.message,
+                            provider=HybridProvider(self.router, requirements, breakers=self.breakers),
+                            history=tuple(history))
+                    else:
+                        documents = await self.contexts.documents(session, request.message)
                     if not documents.sources:
                         answer = NO_CONTEXT
                     else:
                         requirements = restrict(requirements, PrivacyLevel.PRIVATE)
-                        prompt = RAGPromptBuilder().build(request.message, documents)
+                        prompt = RAGPromptBuilder().build(
+                            request.message, documents,
+                            history=tuple(history) if session.corrective_rag else ())
                         response = await HybridProvider(self.router, requirements, breakers=self.breakers).generate([Message(Role.SYSTEM, prompt.system), Message(Role.USER, prompt.user)])
                         answer = response.message.content
                         models = (response.model_name,)
                         ids = set(map(int, re.findall(r'\[Source\s+([0-9]{1,9})\]', answer, re.I)))
                         if ids - {s.source_id for s in documents.sources}:
                             raise ProviderError('Invalid source citation')
+                        if session.corrective_rag and not ids and answer.strip() != NO_CONTEXT:
+                            raise ProviderError('Grounded answer requires valid source citations')
                         sources = tuple(s for s in documents.sources if s.source_id in ids)
                 elif request.mode == ExecutionMode.AGENT:
                     reference = json.dumps({'history': [{'role': m.role.value, 'content': m.content} for m in history], 'memory': memory}, ensure_ascii=False)

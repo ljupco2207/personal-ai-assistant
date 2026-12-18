@@ -1,9 +1,12 @@
 
+from __future__ import annotations
+
 import json
 import re
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 
-from anthropic import AsyncAnthropic
+if TYPE_CHECKING:
+    from anthropic import AsyncAnthropic
 from pydantic import ValidationError
 
 from personal_ai_assistant.evaluation.generation_models import (

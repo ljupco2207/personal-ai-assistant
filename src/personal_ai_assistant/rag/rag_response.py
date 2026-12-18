@@ -1,6 +1,9 @@
 
 from dataclasses import dataclass
 
+from personal_ai_assistant.rag.corrective_retriever import RetrievalAttempt
+from personal_ai_assistant.rag.evidence_evaluator import EvidenceStatus
+
 from personal_ai_assistant.rag.context_builder import (
     SourceReference,
 )
@@ -22,6 +25,9 @@ class RAGResponse:
     output_tokens: int = 0
 
     context_text: str = ""
+    evidence_status: EvidenceStatus | None = None
+    retrieval_attempts: tuple[RetrievalAttempt, ...] = ()
+    retrieval_stop_reason: str | None = None
 
     @property
     def total_tokens(self) -> int:

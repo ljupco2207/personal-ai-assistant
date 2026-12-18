@@ -58,7 +58,8 @@ class DocumentIndexingService:
             ]
 
             embeddings = self._embedding_provider.embed(
-                [chunk.text for chunk in new_chunks]
+                [chunk.embedding_text if chunk.embedding_text is not None else chunk.text
+                 for chunk in new_chunks]
             )
 
             self._vector_store.upsert(

@@ -1,8 +1,19 @@
 
+from __future__ import annotations
+
 import asyncio
 import re
+from typing import TYPE_CHECKING
 
-from anthropic import AsyncAnthropic
+from personal_ai_assistant.capstone.models import Message
+from personal_ai_assistant.rag.query_transformation import QueryStrategy
+from personal_ai_assistant.rag.transformed_retriever import TransformedRetriever
+
+from personal_ai_assistant.capstone.exceptions import ProviderError
+from personal_ai_assistant.rag.corrective_retriever import CorrectiveRetriever
+
+if TYPE_CHECKING:
+    from anthropic import AsyncAnthropic
 
 from personal_ai_assistant.rag.retriever import (
     Retriever,
@@ -33,7 +44,9 @@ class RAGService:
         context_builder: ContextBuilder,
         prompt_builder: RAGPromptBuilder,
         model: str = "claude-haiku-4-5",
-        max_tokens: int = 1024
+        max_tokens: int = 1024,
+        transformed_retriever: TransformedRetriever | None = None,
+        corrective_retriever: CorrectiveRetriever | None = None
     ) -> None:
         if max_tokens <= 0:
             raise ValueError("max_tokens must be positive")
@@ -44,11 +57,17 @@ class RAGService:
         self._prompt_builder = prompt_builder
         self._model = model
         self._max_tokens = max_tokens
+        self._transformed_retriever = transformed_retriever
+        self._corrective_retriever = corrective_retriever
 
     async def answer(
         self,
         query: str,
-        k: int = 5
+        k: int = 5,
+        *,
+        strategy: QueryStrategy | None = None,
+        history: tuple[Message, ...] = (),
+        corrective: bool = False
     ) -> RAGResponse:
         query = query.strip()
 
@@ -58,26 +77,45 @@ class RAGService:
         if k <= 0:
             raise ValueError("k must be positive")
 
-        results = await asyncio.to_thread(
-            self._retriever.retrieve,
-            query,
-            k
-        )
-
-        context = self._context_builder.build(results)
+        diagnostics = {}
+        if corrective:
+            if self._corrective_retriever is None:
+                raise ValueError("Corrective retrieval is not configured")
+            retrieval = await self._corrective_retriever.retrieve(
+                query, k, strategy=strategy, history=history,
+                context_builder=self._context_builder
+            )
+            diagnostics = {
+                "evidence_status": retrieval.assessment.status,
+                "retrieval_attempts": retrieval.attempts,
+                "retrieval_stop_reason": retrieval.stop_reason,
+            }
+            if not retrieval.is_sufficient or retrieval.context is None:
+                return RAGResponse(self.NO_CONTEXT_ANSWER, (), (), (), **diagnostics)
+            context = retrieval.context
+        else:
+            strategy = QueryStrategy.DIRECT if strategy is None else QueryStrategy(strategy)
+            if strategy == QueryStrategy.DIRECT:
+                results = await asyncio.to_thread(self._retriever.retrieve, query, k)
+            else:
+                if self._transformed_retriever is None:
+                    raise ValueError("Advanced retrieval is not configured")
+                results = await self._transformed_retriever.retrieve(
+                    query, k, strategy=strategy, history=history
+                )
+            context = self._context_builder.build(results)
 
         if not context.sources:
             return RAGResponse(
                 answer=self.NO_CONTEXT_ANSWER,
                 sources=(),
                 cited_sources=(),
-                invalid_citation_ids=()
+                invalid_citation_ids=(),
+                **diagnostics
             )
 
-        prompt = self._prompt_builder.build(
-            query,
-            context
-        )
+        prompt = (self._prompt_builder.build(query, context, history=history)
+                  if corrective else self._prompt_builder.build(query, context))
 
         response = await self._client.messages.create(
             model=self._model,
@@ -90,6 +128,9 @@ class RAGService:
                 }
             ]
         )
+
+        if corrective and getattr(response, "stop_reason", "end_turn") != "end_turn":
+            raise ProviderError("Grounded answer generation did not complete")
 
         answer = "\n".join(
             block.text
@@ -107,6 +148,9 @@ class RAGService:
             context.sources
         )
 
+        if corrective and (invalid_ids or (not cited_sources and answer != self.NO_CONTEXT_ANSWER)):
+            raise ProviderError("Grounded answer requires valid source citations")
+
         return RAGResponse(
             answer=answer,
             sources=context.sources,
@@ -114,7 +158,8 @@ class RAGService:
             invalid_citation_ids=invalid_ids,
             input_tokens=response.usage.input_tokens,
             output_tokens=response.usage.output_tokens,
-            context_text=context.text
+            context_text=context.text,
+            **diagnostics
         )
 
     @staticmethod

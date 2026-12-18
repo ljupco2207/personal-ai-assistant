@@ -49,3 +49,7 @@ data/conversation.json
 
 # LangGraph Studio local runtime data
 .langgraph_api/
+
+# Generated sample index and legacy downloader metadata (the sample PDF is tracked)
+/data/samples/docling-query-index/
+/data/samples/docling-report.manifest.json

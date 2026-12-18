@@ -11,6 +11,13 @@ class DocumentLoader:
 
     SUPPORTED_EXTENSIONS = {".txt", ".md", ".pdf"}
 
+    def __init__(self, *, advanced: bool = False, ocr: bool = True):
+        self._advanced = advanced
+        self._ocr = ocr
+        self._parser = None
+        if advanced:
+            self.SUPPORTED_EXTENSIONS = self.SUPPORTED_EXTENSIONS | {".docx", ".html", ".htm"}
+
     def load(self, path: Path) -> list[Document]:
         path = path.resolve()
 
@@ -28,10 +35,28 @@ class DocumentLoader:
             str(path).encode("utf-8")
         ).hexdigest()
 
+        if self._advanced and extension in {".pdf", ".docx", ".html", ".htm"}:
+            if self._parser is None:
+                from personal_ai_assistant.integrations.docling.parser import DoclingParser
+                self._parser = DoclingParser(ocr=self._ocr)
+            return self._parser.parse(path, document_id)
+
         if extension == ".pdf":
             return self._load_pdf(path, document_id)
 
         return self._load_text(path, document_id)
+
+    def load_structured(self, path: Path):
+        """Return the native document and the same identity used by load()."""
+        path = path.resolve()
+        if not path.is_file():
+            raise FileNotFoundError(path)
+        if not self._advanced or path.suffix.lower() not in {".pdf", ".docx", ".html", ".htm"}:
+            raise ValueError("Native chunking requires an advanced structured document")
+        if self._parser is None:
+            from personal_ai_assistant.integrations.docling.parser import DoclingParser
+            self._parser = DoclingParser(ocr=self._ocr)
+        return self._parser.convert(path), hashlib.sha256(str(path).encode()).hexdigest()
 
     def _load_text(
         self,

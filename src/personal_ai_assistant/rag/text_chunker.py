@@ -77,6 +77,9 @@ class TextChunker:
                 f"{text}"
             )
 
+            if document.element_id is not None:
+                identity = f"element:{document.element_id}:{identity}"
+
             chunk_id = hashlib.sha256(
                 identity.encode("utf-8")
             ).hexdigest()
@@ -90,7 +93,11 @@ class TextChunker:
                         text=text,
                         chunk_index=chunk_index,
                         token_count=end - start,
-                        page=document.page
+                        page=document.page,
+                        element_id=document.element_id,
+                        element_type=document.element_type,
+                        section=document.section,
+                        provenance=document.provenance
                     )
                 )
 

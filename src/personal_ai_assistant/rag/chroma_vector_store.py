@@ -1,10 +1,12 @@
 
 import math
+import json
+from dataclasses import asdict
 from pathlib import Path
 
 import chromadb
 
-from personal_ai_assistant.rag.document import DocumentChunk
+from personal_ai_assistant.rag.document import DocumentChunk, DocumentProvenance
 from personal_ai_assistant.rag.vector_store import SearchResult
 
 
@@ -85,6 +87,11 @@ class ChromaVectorStore:
             embeddings=embeddings,
             metadatas=[
                 {
+                    **({"element_id": chunk.element_id} if chunk.element_id is not None else {}),
+                    **({"element_type": chunk.element_type} if chunk.element_type is not None else {}),
+                    **({"section": chunk.section} if chunk.section is not None else {}),
+                    **({"provenance": json.dumps([asdict(p) for p in chunk.provenance])} if chunk.provenance else {}),
+                    **({"embedding_text": chunk.embedding_text} if chunk.embedding_text is not None else {}),
                     "document_id": chunk.document_id,
                     "source": chunk.source,
                     "chunk_index": chunk.chunk_index,
@@ -148,6 +155,11 @@ class ChromaVectorStore:
                 text=text,
                 chunk_index=metadata["chunk_index"],
                 token_count=metadata["token_count"],
+                embedding_text=metadata.get("embedding_text"),
+                element_id=metadata.get("element_id"),
+                element_type=metadata.get("element_type"),
+                section=metadata.get("section"),
+                provenance=tuple(DocumentProvenance(**p) for p in json.loads(metadata.get("provenance", "[]"))),
                 page=(
                     None
                     if metadata["page"] == -1
